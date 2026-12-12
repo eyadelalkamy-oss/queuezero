@@ -1,0 +1,230 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/place.dart';
+
+/// An error whose message is safe to show to the user.
+class PlacesException implements Exception {
+  const PlacesException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class PlacesApi {
+  PlacesApi({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+
+  static const types = [
+    'bank',
+    'pharmacy',
+    'clinic',
+    'restaurant',
+    'post_office',
+  ];
+
+  static const endpoints = [
+    'https://ovp.dresel.systems/api-af/interpreter',
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
+
+  static const _timeout = Duration(seconds: 12);
+
+  /// Searches [radius] first and widens the search once if nothing is found.
+  Future<List<Place>> nearby(
+    double lat,
+    double lng,
+    int radius,
+    String? type,
+  ) async {
+    final filter = types.contains(type) ? type! : types.join('|');
+
+    final places = await _search(lat, lng, radius, filter);
+    if (places.isNotEmpty || radius >= 10000) return places;
+
+    return _search(lat, lng, 10000, filter);
+  }
+
+  Future<List<Place>> _search(
+    double lat,
+    double lng,
+    int radius,
+    String filter,
+  ) async {
+    final query =
+        '[out:json][timeout:10];'
+        'nwr(around:$radius,$lat,$lng)'
+        '[amenity~"^($filter)\$"];'
+        'out center 80;';
+
+    var timedOut = false;
+    var serverReached = false;
+
+    for (final endpoint in endpoints) {
+      try {
+        final res = await _client
+            .post(
+              Uri.parse(endpoint),
+              headers: {
+                'User-Agent': 'QueueZero-StudentProject/1.0',
+                'Accept': 'application/json',
+              },
+              body: {'data': query},
+            )
+            .timeout(_timeout);
+
+        serverReached = true;
+
+        if (res.statusCode == 200) {
+          return _parse(utf8.decode(res.bodyBytes));
+        }
+        debugPrint('HTTP ${res.statusCode} from $endpoint');
+      } on TimeoutException {
+        timedOut = true;
+      } catch (e) {
+        // Connection error or a non-JSON reply: try the next server.
+        debugPrint('Places API error from $endpoint: $e');
+      }
+    }
+
+    if (serverReached) {
+      throw const PlacesException(
+        'The places service is busy right now. Please try again in a moment.',
+      );
+    }
+    if (timedOut) {
+      throw const PlacesException(
+        'The connection is too slow. Please try again.',
+      );
+    }
+    throw const PlacesException(
+      'You appear to be offline. Check your internet connection and try again.',
+    );
+  }
+
+  static List<Place> _parse(String body) {
+    final decoded = jsonDecode(body);
+
+    if (decoded is! Map || decoded['elements'] is! List) {
+      throw const FormatException('Unexpected response');
+    }
+
+    final places = <Place>[];
+
+    for (final element in decoded['elements'] as List) {
+      try {
+        places.add(Place.fromJson(Map<String, dynamic>.from(element as Map)));
+      } catch (_) {
+        // Skip a single broken element, keep the rest.
+      }
+    }
+
+    return places;
+  }
+}
+
+class Db {
+  static SupabaseClient get _db => Supabase.instance.client;
+
+  static Stream<List<Map<String, dynamic>>> tickets() =>
+      _db.from('tickets').stream(primaryKey: ['place_id', 'user_id']);
+
+  static Stream<List<Map<String, dynamic>>> places() =>
+      _db.from('places').stream(primaryKey: ['id']);
+
+  // joined_at is always set by the database, never by the app.
+  static Future<void> join(String placeId, String uid) =>
+      _db.from('tickets').insert({'place_id': placeId, 'user_id': uid});
+
+  static Future<void> remove(String placeId, String uid) => _db
+      .from('tickets')
+      .delete()
+      .eq('place_id', placeId)
+      .eq('user_id', uid);
+
+  static Future<void> claim(Place p, String uid) => _db
+      .from('places')
+      .insert({'id': p.id, 'name': p.name, 'owner_id': uid});
+
+  static Future<void> setAvgMin(String placeId, int minutes) =>
+      _db.from('places').update({'avg_min': minutes}).eq('id', placeId);
+
+  static Future<void> uploadPhoto(String placeId, Uint8List bytes) async {
+    final bucket = _db.storage.from('photos');
+    final path = '$placeId/photo.jpg';
+    final isPng = bytes.length > 1 && bytes[0] == 0x89 && bytes[1] == 0x50;
+
+    await bucket.uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(
+        contentType: isPng ? 'image/png' : 'image/jpeg',
+        upsert: true,
+      ),
+    );
+
+    // The version makes phones reload a replaced photo.
+    final version = DateTime.now().millisecondsSinceEpoch;
+    await _db.from('places').update({
+      'photo_url': '${bucket.getPublicUrl(path)}?v=$version',
+    }).eq('id', placeId);
+  }
+}
+
+class Notifier {
+  static final _plugin = FlutterLocalNotificationsPlugin();
+
+  static Future<void> init() async {
+    await _plugin.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+    );
+
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            'queue',
+            'Queue alerts',
+            importance: Importance.max,
+          ),
+        );
+  }
+
+  static Future<void> requestPermission() async {
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
+  }
+
+  static Future<void> show(
+    int id,
+    String title,
+    String body,
+  ) =>
+      _plugin.show(
+        id,
+        title,
+        body,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'queue',
+            'Queue alerts',
+            importance: Importance.max,
+            priority: Priority.high,
+          ),
+        ),
+      );
+}

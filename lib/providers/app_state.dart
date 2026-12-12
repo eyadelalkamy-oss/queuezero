@@ -1,0 +1,226 @@
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:geolocator/geolocator.dart';
+
+import '../models/place.dart';
+import '../services/services.dart';
+
+class AppState extends ChangeNotifier {
+  AppState(this.uid);
+
+  final String uid;
+  final _api = PlacesApi();
+  final _subs = <StreamSubscription>[];
+
+  final Map<String, int> _lastPositions = {};
+  bool _firstTicketsSnapshot = true;
+
+  List<Place> places = [];
+  Map<String, List<String>> queues = {};
+  Map<String, Map<String, dynamic>> info = {};
+
+  bool loading = false;
+  int _request = 0;
+  String? error, type;
+
+  int radius = 3000;
+  double lat = 31.2001, lng = 29.9187;
+
+  void start() {
+    _subs.add(Db.tickets().listen(_onTickets, onError: _onError));
+
+    _subs.add(
+      Db.places().listen((rows) {
+        info = {for (final r in rows) r['id'] as String: r};
+        notifyListeners();
+      }, onError: _onError),
+    );
+
+    load();
+  }
+
+  void _onError(Object e) {
+    debugPrint('Queue sync error: $e');
+    error = 'Could not sync the queues. Please try again.';
+    notifyListeners();
+  }
+
+  void _onTickets(List<Map<String, dynamic>> rows) {
+    final docs = [...rows]
+      ..sort((a, b) {
+        final byTime = DateTime.parse(a['joined_at'] as String)
+            .compareTo(DateTime.parse(b['joined_at'] as String));
+
+        // Stable fallback when two tickets have the same timestamp.
+        return byTime != 0
+            ? byTime
+            : (a['user_id'] as String).compareTo(b['user_id'] as String);
+      });
+
+    queues = {};
+
+    for (final d in docs) {
+      final placeId = d['place_id'] as String?;
+      final userId = d['user_id'] as String?;
+
+      if (placeId == null || userId == null) continue;
+
+      queues.putIfAbsent(placeId, () => []).add(userId);
+    }
+
+    final currentPositions = <String, int>{};
+
+    for (final placeId in queues.keys) {
+      currentPositions[placeId] = position(placeId);
+    }
+
+    if (_firstTicketsSnapshot) {
+      for (final entry in currentPositions.entries) {
+        final pos = entry.value;
+
+        if (pos >= 1 && pos <= 3) {
+          final name = info[entry.key]?['name'] ?? 'your place';
+
+          _alert(
+            entry.key,
+            'Queue position',
+            'You are number $pos at $name',
+          );
+        }
+      }
+
+      _firstTicketsSnapshot = false;
+    } else {
+      for (final entry in currentPositions.entries) {
+        final placeId = entry.key;
+        final newPosition = entry.value;
+        final oldPosition = _lastPositions[placeId] ?? 0;
+
+        final name = info[placeId]?['name'] ?? 'your place';
+
+        if (newPosition == 1 && oldPosition > 1) {
+          _alert(
+            placeId,
+            'It\'s your turn!',
+            'You are now number 1 at $name. Please proceed.',
+          );
+        } else if (newPosition > 1 &&
+            newPosition <= 3 &&
+            oldPosition > 3) {
+          _alert(
+            placeId,
+            'Your turn is near',
+            'You are number $newPosition at $name',
+          );
+        }
+      }
+    }
+
+    for (final placeId in _lastPositions.keys.toList()) {
+      if (!currentPositions.containsKey(placeId)) {
+        _lastPositions[placeId] = 0;
+      }
+    }
+
+    _lastPositions.addAll(currentPositions);
+
+    notifyListeners();
+  }
+
+  void _alert(String placeId, String title, String body) =>
+      Notifier.show(placeId.hashCode & 0x7fffffff, title, body);
+
+  int waiting(String id) => queues[id]?.length ?? 0;
+
+  int position(String id) =>
+      (queues[id]?.indexOf(uid) ?? -1) + 1;
+
+  int avgMin(String id) => info[id]?['avg_min'] ?? 5;
+
+  int waitMin(String id) => waiting(id) * avgMin(id);
+
+  int userWaitMin(String id) {
+    final pos = position(id);
+
+    if (pos <= 0) return waitMin(id);
+
+    return (pos - 1) * avgMin(id);
+  }
+
+  double distance(Place p) =>
+      Geolocator.distanceBetween(lat, lng, p.lat, p.lng);
+
+  int totalMin(Place p) =>
+      waitMin(p.id) + (distance(p) / 80).ceil();
+
+  List<Place> get sorted => [...places]
+    ..sort((a, b) => totalMin(a).compareTo(totalMin(b)));
+
+  Future<void> load() async {
+    final request = ++_request;
+    loading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      await _locate();
+      final result = await _api.nearby(lat, lng, radius, type);
+      // Ignore a slow reply when the user already picked another filter.
+      if (request != _request) return;
+      places = result;
+    } catch (e) {
+      if (request != _request) return;
+      error = e is PlacesException
+          ? e.message
+          : 'Something went wrong. Please try again.';
+    }
+
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> _locate() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        return;
+      }
+
+      final p = await Geolocator.getCurrentPosition()
+          .timeout(const Duration(seconds: 8));
+
+      lat = p.latitude;
+      lng = p.longitude;
+    } catch (_) {
+      // Keep the fallback location.
+    }
+  }
+
+  void filter({String? newType, int? newRadius}) {
+    type = newType;
+    radius = newRadius ?? radius;
+    load();
+  }
+
+  @override
+  void notifyListeners() {
+    if (hasListeners) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+
+    super.dispose();
+  }
+}
