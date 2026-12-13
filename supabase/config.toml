@@ -1,0 +1,3 @@
+# Called by the database trigger, which has no user token. See index.ts.
+[functions.queuezero]
+verify_jwt = false

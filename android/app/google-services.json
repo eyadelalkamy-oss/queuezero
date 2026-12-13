@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "982122429859",
+    "project_id": "queuezero-app",
+    "storage_bucket": "queuezero-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:982122429859:android:46f125bfed3a7770416e16",
+        "android_client_info": {
+          "package_name": "com.example.queue_zero_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBeGHOxN2uW9n78Bss-98OI_q7hC1zWOEo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

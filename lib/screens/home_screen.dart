@@ -1,9 +1,9 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../providers/app_state.dart';
+import '../services/push.dart';
 import '../services/services.dart';
 import '../widgets/widgets.dart';
 import 'place_screen.dart';
@@ -50,9 +50,7 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
-            // Local scope also works offline.
-            onPressed: () => Supabase.instance.client.auth
-                .signOut(scope: SignOutScope.local),
+            onPressed: Push.signOut,
           ),
         ],
       ),

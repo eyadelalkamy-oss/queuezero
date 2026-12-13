@@ -6,6 +6,7 @@ import 'config.dart';
 import 'providers/app_state.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/push.dart';
 import 'services/services.dart';
 
 Future<void> main() async {
@@ -17,6 +18,7 @@ Future<void> main() async {
   );
 
   await Notifier.init();
+  await Push.init();
 
   runApp(const QueueZeroApp());
 

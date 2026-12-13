@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../models/place.dart';
+import '../services/push.dart';
 import '../services/services.dart';
 
 class AppState extends ChangeNotifier {
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier {
       }, onError: _onError),
     );
 
+    Push.register();
     load();
   }
 
@@ -129,8 +131,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _alert(String placeId, String title, String body) =>
-      Notifier.show(placeId.hashCode & 0x7fffffff, title, body);
+  void _alert(String placeId, String title, String body) {
+    final open = WidgetsBinding.instance.lifecycleState ==
+        AppLifecycleState.resumed;
+
+    // In the background the server sends a push, so do not notify twice.
+    if (Push.registered && !open) return;
+
+    Notifier.show(placeId.hashCode & 0x7fffffff, title, body);
+  }
 
   int waiting(String id) => queues[id]?.length ?? 0;
 
