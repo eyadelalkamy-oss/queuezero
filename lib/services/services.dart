@@ -75,7 +75,8 @@ class PlacesApi {
             .post(
               Uri.parse(endpoint),
               headers: {
-                'User-Agent': 'QueueZero-StudentProject/1.0',
+                // Browsers set their own; sending it can fail the CORS check.
+                if (!kIsWeb) 'User-Agent': 'QueueZero-StudentProject/1.0',
                 'Accept': 'application/json',
               },
               body: {'data': query},

@@ -26,6 +26,10 @@ Flutter, Provider, Supabase (Auth, Postgres, Realtime, Storage), OpenStreetMap O
 1. Create a free project and run `supabase/schema.sql` once in the SQL Editor.
 2. Put the Project URL and the publishable key in `lib/config.dart`. Both are public. Never use a secret key in the app.
 
+## Try it
+- Android: download the APK from [Releases](https://github.com/eyadelalkamy-oss/queuezero/releases)
+- iPhone and computers: https://eyadelalkamy-oss.github.io/queuezero/
+
 ## Run
 ```
 flutter pub get
@@ -37,5 +41,5 @@ The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Limitations
 - Any user can claim an unclaimed business; there is no verification.
-- No notifications are delivered while the app is closed.
+- No notifications are delivered while the app is closed, or in the web version.
 - A free Supabase project pauses after a week without use. Resume it from the dashboard.

@@ -1,11 +1,11 @@
 {
-    "name": "queue_zero_app",
-    "short_name": "queue_zero_app",
+    "name": "QueueZero",
+    "short_name": "QueueZero",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B6E69",
+    "theme_color": "#0B6E69",
+    "description": "Join virtual queues and see live waiting times.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
