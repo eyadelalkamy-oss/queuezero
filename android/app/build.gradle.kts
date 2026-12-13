@@ -22,6 +22,12 @@ android {
         versionName = flutter.versionName
     }
 
+    lint {
+        // Android lint crashes on Java doc comments with this Kotlin version.
+        // flutter analyze still checks the app code.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
