@@ -72,6 +72,25 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
+          ValueListenableBuilder<String?>(
+            valueListenable: Push.problem,
+            builder: (_, problem, _) => problem == null
+                ? const SizedBox.shrink()
+                : MaterialBanner(
+                    content: Text(
+                      'This phone cannot get notifications while the app is '
+                      'closed.\n$problem',
+                      maxLines: 6,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    actions: const [
+                      TextButton(
+                        onPressed: Push.register,
+                        child: Text('Try again'),
+                      ),
+                    ],
+                  ),
+          ),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),

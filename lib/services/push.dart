@@ -14,6 +14,11 @@ class Push {
   /// True once the server can reach this phone.
   static bool registered = false;
 
+  /// Why the phone could not be registered, or null.
+  static final problem = ValueNotifier<String?>(null);
+
+  static bool _busy = false;
+
   static SupabaseClient get _db => Supabase.instance.client;
 
   static Future<void> init() async {
@@ -23,36 +28,61 @@ class Push {
       await Firebase.initializeApp();
       _available = true;
     } catch (e) {
-      // For example a phone without Google Play services.
-      debugPrint('Push is not available: $e');
+      _report(e);
     }
   }
 
+  /// Saves this phone's token. Google's service often needs a second try on
+  /// a fresh install, so failures are retried before the user is told.
   static Future<void> register() async {
-    if (!_available) return;
+    if (!_available || _busy || registered) return;
+
+    _busy = true;
+    problem.value = null;
 
     try {
       final messaging = FirebaseMessaging.instance;
 
       await _refresh?.cancel();
       // ignore: deprecated_member_use
-      _refresh = messaging.onTokenRefresh.listen(_save);
+      _refresh = messaging.onTokenRefresh.listen(
+        (token) => _save(token).catchError(_report),
+      );
 
-      // ignore: deprecated_member_use
-      final token = await messaging.getToken();
-      if (token != null) await _save(token);
+      for (var attempt = 1;
+          !registered && _db.auth.currentUser != null;
+          attempt++) {
+        try {
+          // ignore: deprecated_member_use
+          final token = await messaging.getToken().timeout(
+                const Duration(seconds: 20),
+              );
+          if (token == null) throw Exception('No token received');
+          await _save(token);
+        } catch (_) {
+          if (attempt == 3) rethrow;
+          await Future<void>.delayed(Duration(seconds: 4 * attempt));
+        }
+      }
     } catch (e) {
-      debugPrint('Could not register for push: $e');
+      _report(e);
+    } finally {
+      _busy = false;
     }
   }
 
   static Future<void> _save(String token) async {
-    try {
-      await _db.rpc('save_push_token', params: {'new_token': token});
-      registered = true;
-    } catch (e) {
-      debugPrint('Could not save the push token: $e');
-    }
+    // Signed out while waiting for Google.
+    if (_db.auth.currentUser == null) return;
+
+    await _db.rpc('save_push_token', params: {'new_token': token});
+    registered = true;
+    problem.value = null;
+  }
+
+  static void _report(Object e) {
+    debugPrint('Could not register for push: $e');
+    if (!registered) problem.value = '$e';
   }
 
   /// Signs out. The token is removed first, while the user is still known.
@@ -60,6 +90,7 @@ class Push {
     if (_available) {
       await _refresh?.cancel();
       registered = false;
+      problem.value = null;
       try {
         await _db.rpc('clear_push_token').timeout(const Duration(seconds: 4));
       } catch (e) {
