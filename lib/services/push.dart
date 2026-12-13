@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Receives push notifications while the app is closed (Android only).
@@ -65,7 +66,7 @@ class Push {
         }
       }
     } catch (e) {
-      _report(e);
+      _report(await _failureReason() ?? e);
     } finally {
       _busy = false;
     }
@@ -78,6 +79,16 @@ class Push {
     await _db.rpc('save_push_token', params: {'new_token': token});
     registered = true;
     problem.value = null;
+  }
+
+  static Future<String?> _failureReason() async {
+    try {
+      return await const MethodChannel('queuezero/push')
+          .invokeMethod<String>('failureReason')
+          .timeout(const Duration(seconds: 40));
+    } catch (_) {
+      return null;
+    }
   }
 
   static void _report(Object e) {
