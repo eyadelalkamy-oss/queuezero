@@ -52,7 +52,8 @@ async function send(token: string, placeId: string, place: string, position: num
       },
       body: JSON.stringify({
         message: {
-          token,
+          // The phone's Firebase Installation ID.
+          fid: token,
           notification: position === 1
             ? {
               title: "It's your turn!",

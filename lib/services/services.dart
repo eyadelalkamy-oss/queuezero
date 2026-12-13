@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/place.dart';
+import 'android.dart';
 
 /// An error whose message is safe to show to the user.
 class PlacesException implements Exception {
@@ -139,6 +140,9 @@ class Db {
   static Stream<List<Map<String, dynamic>>> tickets() =>
       _db.from('tickets').stream(primaryKey: ['place_id', 'user_id']);
 
+  static Future<List<Map<String, dynamic>>> fetchTickets() =>
+      _db.from('tickets').select();
+
   static Stream<List<Map<String, dynamic>>> places() =>
       _db.from('places').stream(primaryKey: ['id']);
 
@@ -210,22 +214,71 @@ class Notifier {
         ?.requestNotificationsPermission();
   }
 
-  static Future<void> show(
-    int id,
-    String title,
-    String body,
-  ) =>
+  /// [tag] matches the server's push, so the two replace each other instead
+  /// of showing twice.
+  static Future<void> show(String tag, String title, String body) =>
       _plugin.show(
-        id,
+        0,
         title,
         body,
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             'queue',
             'Queue alerts',
             importance: Importance.max,
             priority: Priority.high,
+            tag: tag,
           ),
         ),
       );
+
+  static const _liveId = 1;
+  static bool _live = false;
+
+  /// Shows [text] in a permanent notification and keeps the app running in
+  /// the background. A null [text] ends it.
+  static Future<void> live(String? text) async {
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (!isAndroid || android == null) return;
+
+    const details = AndroidNotificationDetails(
+      'live',
+      'Live queue position',
+      importance: Importance.low,
+      priority: Priority.low,
+      ongoing: true,
+      autoCancel: false,
+      onlyAlertOnce: true,
+      showWhen: false,
+    );
+
+    try {
+      if (text == null) {
+        if (!_live) return;
+        _live = false;
+        await android.stopForegroundService();
+        await androidChannel.invokeMethod<void>('keepAwake', false);
+      } else if (_live) {
+        await android.show(_liveId, 'You are in the queue', text,
+            notificationDetails: details);
+      } else {
+        // Android only allows this while the app is open.
+        _live = true;
+        await android.startForegroundService(
+          _liveId,
+          'You are in the queue',
+          text,
+          notificationDetails: details,
+          foregroundServiceTypes: {
+            AndroidServiceForegroundType.foregroundServiceTypeSpecialUse,
+          },
+        );
+        await androidChannel.invokeMethod<void>('keepAwake', true);
+      }
+    } catch (e) {
+      _live = false;
+      debugPrint('Live queue notification failed: $e');
+    }
+  }
 }

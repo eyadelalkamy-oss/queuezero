@@ -29,6 +29,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk QueueZero.apk
-          gh release create "$GITHUB_REF_NAME" QueueZero.apk --title "QueueZero $GITHUB_REF_NAME" --notes "Android APK for phones." \
-            || gh release upload "$GITHUB_REF_NAME" QueueZero.apk --clobber
+          cp build/app/outputs/flutter-apk/app-release.apk QueueZero-ci.apk
+          gh release create "$GITHUB_REF_NAME" QueueZero-ci.apk --title "QueueZero $GITHUB_REF_NAME" --notes "Automatic build. To install the app, use the link in the README: it is signed with the permanent key, so it can update itself." \
+            || gh release upload "$GITHUB_REF_NAME" QueueZero-ci.apk --clobber

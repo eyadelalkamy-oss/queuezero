@@ -9,6 +9,8 @@ Flutter, Provider, Supabase (Auth, Postgres, Realtime, Storage, Edge Functions),
 - Join or leave a queue and watch your position change in real time
 - Business owners set the minutes per customer, serve the next customer and upload a photo
 - Push notifications when your turn is near, also while the app is closed (Android)
+- A live notification with your position while you wait, which keeps working without Google services
+- In-app updates (Android)
 - Clear messages with Retry for offline, slow and busy-server cases
 
 ## Structure
@@ -35,7 +37,7 @@ Flutter, Provider, Supabase (Auth, Postgres, Realtime, Storage, Edge Functions),
 4. In Firebase, generate a service account key and save the whole JSON as the Edge Function secret `FIREBASE_SERVICE_ACCOUNT`. Never commit this key.
 
 ## Try it
-- Android: download the APK from [Releases](https://github.com/eyadelalkamy-oss/queuezero/releases)
+- Android: [download the APK](https://raw.githubusercontent.com/eyadelalkamy-oss/queuezero/apk/QueueZero.apk). Later versions install from the Update button in the app.
 - iPhone and computers: https://eyadelalkamy-oss.github.io/queuezero/
 
 ## Run

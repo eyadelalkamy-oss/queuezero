@@ -24,6 +24,9 @@ class AppState extends ChangeNotifier {
 
   bool loading = false;
   int _request = 0;
+  Timer? _poll;
+  bool _polling = false;
+  bool _disposed = false;
   String? error, type;
 
   int radius = 3000;
@@ -50,6 +53,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _onTickets(List<Map<String, dynamic>> rows) {
+    if (_disposed) return;
+
     final docs = [...rows]
       ..sort((a, b) {
         final byTime = DateTime.parse(a['joined_at'] as String)
@@ -83,7 +88,7 @@ class AppState extends ChangeNotifier {
         final pos = entry.value;
 
         if (pos >= 1 && pos <= 3) {
-          final name = info[entry.key]?['name'] ?? 'your place';
+          final name = placeName(entry.key);
 
           _alert(
             entry.key,
@@ -100,7 +105,7 @@ class AppState extends ChangeNotifier {
         final newPosition = entry.value;
         final oldPosition = _lastPositions[placeId] ?? 0;
 
-        final name = info[placeId]?['name'] ?? 'your place';
+        final name = placeName(placeId);
 
         if (newPosition == 1 && oldPosition > 1) {
           _alert(
@@ -127,18 +132,51 @@ class AppState extends ChangeNotifier {
     }
 
     _lastPositions.addAll(currentPositions);
+    _follow(currentPositions);
 
     notifyListeners();
   }
 
-  void _alert(String placeId, String title, String body) {
-    final open = WidgetsBinding.instance.lifecycleState ==
-        AppLifecycleState.resumed;
+  void _alert(String placeId, String title, String body) =>
+      Notifier.show(placeId, title, body);
 
-    // In the background the server sends a push, so do not notify twice.
-    if (Push.registered && !open) return;
+  static bool get _open =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
-    Notifier.show(placeId.hashCode & 0x7fffffff, title, body);
+  String placeName(String id) =>
+      info[id]?['name'] as String? ??
+      places.where((p) => p.id == id).firstOrNull?.name ??
+      'your place';
+
+  /// While the user waits, shows the live position and keeps checking the
+  /// queue in the background, where the live connection is paused.
+  void _follow(Map<String, int> positions) {
+    final mine = positions.entries.where((e) => e.value > 0);
+
+    if (mine.isEmpty) {
+      _poll?.cancel();
+      _poll = null;
+      Notifier.live(null);
+      return;
+    }
+
+    Notifier.live(
+      mine.map((e) => 'Number ${e.value} at ${placeName(e.key)}').join('\n'),
+    );
+
+    _poll ??= Timer.periodic(const Duration(seconds: 8), (_) async {
+      if (_open || _polling) return;
+      _polling = true;
+      try {
+        _onTickets(
+          await Db.fetchTickets().timeout(const Duration(seconds: 15)),
+        );
+      } catch (e) {
+        debugPrint('Background check failed: $e');
+      } finally {
+        _polling = false;
+      }
+    });
   }
 
   int waiting(String id) => queues[id]?.length ?? 0;
@@ -226,6 +264,10 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _poll?.cancel();
+    Notifier.live(null);
+
     for (final s in _subs) {
       s.cancel();
     }

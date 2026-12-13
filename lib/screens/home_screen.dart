@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_state.dart';
+import '../services/android.dart';
 import '../services/push.dart';
 import '../services/services.dart';
+import '../widgets/android_widgets.dart';
 import '../widgets/widgets.dart';
 import 'place_screen.dart';
 
@@ -47,6 +49,15 @@ class HomeScreen extends StatelessWidget {
               newRadius: r,
             ),
           ),
+          if (isAndroid)
+            IconButton(
+              tooltip: 'Notifications',
+              icon: const Icon(Icons.notifications_outlined),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const NotificationStatus(),
+              ),
+            ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
@@ -72,25 +83,7 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          ValueListenableBuilder<String?>(
-            valueListenable: Push.problem,
-            builder: (_, problem, _) => problem == null
-                ? const SizedBox.shrink()
-                : MaterialBanner(
-                    content: Text(
-                      'This phone cannot get notifications while the app is '
-                      'closed.\n$problem',
-                      maxLines: 6,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    actions: const [
-                      TextButton(
-                        onPressed: Push.register,
-                        child: Text('Try again'),
-                      ),
-                    ],
-                  ),
-          ),
+          const UpdateBanner(),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),

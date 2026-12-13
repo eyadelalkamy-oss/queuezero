@@ -8,6 +8,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/push.dart';
 import 'services/services.dart';
+import 'services/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +25,8 @@ Future<void> main() async {
 
   // Asked after the first frame, so the dialog never covers a blank screen.
   await Notifier.requestPermission();
+  await Updater.check();
+  AppLifecycleListener(onResume: Updater.check);
 }
 
 class QueueZeroApp extends StatelessWidget {
