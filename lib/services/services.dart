@@ -67,6 +67,28 @@ class PlacesApi {
         '[amenity~"^($filter)\$"];'
         'out center 80;';
 
+    return _post(query);
+  }
+
+  /// Looks up places by id, such as `node_123`, wherever they are.
+  Future<List<Place>> byIds(Iterable<String> ids) async {
+    final groups = <String, List<String>>{};
+    for (final id in ids) {
+      final match = RegExp(r'^(node|way|relation)_(\d+)$').firstMatch(id);
+      if (match != null) {
+        groups.putIfAbsent(match[1]!, () => []).add(match[2]!);
+      }
+    }
+    if (groups.isEmpty) return [];
+
+    final parts = [
+      for (final g in groups.entries) '${g.key}(id:${g.value.join(',')});',
+    ].join();
+
+    return _post('[out:json][timeout:10];($parts);out center;');
+  }
+
+  Future<List<Place>> _post(String query) async {
     var timedOut = false;
     var serverReached = false;
 

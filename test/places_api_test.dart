@@ -73,4 +73,16 @@ void main() {
           .having((e) => e.message, 'message', contains('busy'))),
     );
   });
+
+  test('byIds asks for each id and reads the places', () async {
+    String? sent;
+    final places = await _api((req) async {
+      sent = req.bodyFields['data'];
+      return _ok([_bank]);
+    }).byIds(['node_1', 'way_2', 'node_3', 'bad']);
+
+    expect(sent, contains('node(id:1,3);'));
+    expect(sent, contains('way(id:2);'));
+    expect(places.single.id, 'node_1');
+  });
 }

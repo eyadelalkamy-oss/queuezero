@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +20,23 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _query = '';
+  Timer? _typing;
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  void _onSearch(AppState s, String text) {
+    setState(() => _query = text);
+    // Wait until the user stops typing before asking the server.
+    _typing?.cancel();
+    _typing = Timer(
+      const Duration(milliseconds: 500),
+      () => s.findClaimed(text),
+    );
+  }
 
   void _retry(AppState state) {
     final nextRadius = switch (state.radius) {
@@ -36,12 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final query = _query.trim().toLowerCase();
-    final list = query.isEmpty
-        ? s.sorted
-        : s.sorted
-            .where((p) => p.name.toLowerCase().contains(query))
-            .toList();
+    final query = _query.trim();
+    final list = s.search(query);
 
     return Scaffold(
       appBar: AppBar(
@@ -89,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 isDense: true,
               ),
               textInputAction: TextInputAction.search,
-              onChanged: (text) => setState(() => _query = text),
+              onChanged: (text) => _onSearch(s, text),
             ),
           ),
           SingleChildScrollView(

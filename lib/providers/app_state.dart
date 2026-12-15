@@ -205,6 +205,52 @@ class AppState extends ChangeNotifier {
   List<Place> get sorted => [...places]
     ..sort((a, b) => totalMin(a).compareTo(totalMin(b)));
 
+  /// Claimed places found by search, even when they are far away.
+  final Map<String, Place> _claimed = {};
+  int _searchRequest = 0;
+
+  /// Nearby places and claimed places whose name contains [query].
+  List<Place> search(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return sorted;
+
+    final nearby = places.map((p) => p.id).toSet();
+    return [
+      ...places,
+      ..._claimed.values.where((p) => !nearby.contains(p.id)),
+    ].where((p) => p.name.toLowerCase().contains(q)).toList()
+      ..sort((a, b) => totalMin(a).compareTo(totalMin(b)));
+  }
+
+  /// Fetches the location of claimed places that match [query] and are not
+  /// in the nearby list yet.
+  Future<void> findClaimed(String query) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return;
+
+    final request = ++_searchRequest;
+    final nearby = places.map((p) => p.id).toSet();
+    final missing = [
+      for (final e in info.entries)
+        if (((e.value['name'] as String?) ?? '').toLowerCase().contains(q) &&
+            !nearby.contains(e.key) &&
+            !_claimed.containsKey(e.key))
+          e.key,
+    ];
+    if (missing.isEmpty) return;
+
+    try {
+      final found = await _api.byIds(missing.take(20));
+      if (request != _searchRequest || _disposed) return;
+      for (final p in found) {
+        _claimed[p.id] = p;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Claimed place search failed: $e');
+    }
+  }
+
   Future<void> load() async {
     final request = ++_request;
     loading = true;
