@@ -10,8 +10,15 @@ import '../widgets/android_widgets.dart';
 import '../widgets/widgets.dart';
 import 'place_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String _query = '';
 
   void _retry(AppState state) {
     final nextRadius = switch (state.radius) {
@@ -29,7 +36,12 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final list = s.sorted;
+    final query = _query.trim().toLowerCase();
+    final list = query.isEmpty
+        ? s.sorted
+        : s.sorted
+            .where((p) => p.name.toLowerCase().contains(query))
+            .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -67,6 +79,19 @@ class HomeScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search places',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              textInputAction: TextInputAction.search,
+              onChanged: (text) => setState(() => _query = text),
+            ),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -96,7 +121,9 @@ class HomeScreen extends StatelessWidget {
                           s.error!,
                           onRetry: s.load,
                         )
-                      : list.isEmpty
+                      : list.isEmpty && query.isNotEmpty
+                          ? Center(child: Text('No places match "$_query".'))
+                          : list.isEmpty
                           ? Message(
                               'No places found. Try a larger distance.',
                               onRetry: () => _retry(s),

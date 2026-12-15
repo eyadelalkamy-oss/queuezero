@@ -43,16 +43,35 @@
 
   <title>QueueZero</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      background: #ffffff; font-family: system-ui, sans-serif; color: #0B6E69;
+    }
+    #loading .name { font-size: 28px; font-weight: 600; }
+    #loading .spinner {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 4px solid #d6ebe9; border-top-color: #0B6E69;
+      animation: spin 0.9s linear infinite;
+    }
+    #loading .hint { font-size: 14px; color: #5b6b6a; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <!-- Shown while Flutter downloads its engine; removed after the first frame. -->
+  <div id="loading">
+    <div class="name">QueueZero</div>
+    <div class="spinner"></div>
+    <div class="hint">Loading the app...</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading');
+      if (el) el.remove();
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
