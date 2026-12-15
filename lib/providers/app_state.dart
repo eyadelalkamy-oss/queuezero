@@ -39,6 +39,7 @@ class AppState extends ChangeNotifier {
       Db.places().listen((rows) {
         info = {for (final r in rows) r['id'] as String: r};
         notifyListeners();
+        if (registeredOnly) _loadRegistered();
       }, onError: _onError),
     );
 
@@ -209,16 +210,64 @@ class AppState extends ChangeNotifier {
   final Map<String, Place> _claimed = {};
   int _searchRequest = 0;
 
-  /// Nearby places and claimed places whose name contains [query].
+  /// When true, the list shows every registered business, wherever it is,
+  /// instead of the places near the user.
+  bool registeredOnly = false;
+  bool _loadingRegistered = false;
+
+  void toggleRegistered() {
+    registeredOnly = !registeredOnly;
+    notifyListeners();
+    if (registeredOnly) _loadRegistered();
+  }
+
+  /// Fetches the location of registered places that are not known yet.
+  Future<void> _loadRegistered() async {
+    if (_loadingRegistered) return;
+    final known = {...places.map((p) => p.id), ..._claimed.keys};
+    final missing = info.keys.where((id) => !known.contains(id)).toList();
+    if (missing.isEmpty) return;
+
+    _loadingRegistered = true;
+    try {
+      for (var i = 0; i < missing.length; i += 50) {
+        final found = await _api.byIds(missing.skip(i).take(50));
+        if (_disposed) return;
+        for (final p in found) {
+          _claimed[p.id] = p;
+        }
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Registered places failed: $e');
+    } finally {
+      _loadingRegistered = false;
+    }
+  }
+
+  /// The places to show: nearby or registered, filtered by [query].
+  /// Searching also finds registered places that are far away.
   List<Place> search(String query) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return sorted;
+    final byId = <String, Place>{
+      for (final p in _claimed.values) p.id: p,
+      for (final p in places) p.id: p,
+    };
 
-    final nearby = places.map((p) => p.id).toSet();
-    return [
-      ...places,
-      ..._claimed.values.where((p) => !nearby.contains(p.id)),
-    ].where((p) => p.name.toLowerCase().contains(q)).toList()
+    final Iterable<Place> base;
+    if (registeredOnly) {
+      base = byId.values.where((p) => info.containsKey(p.id));
+    } else if (q.isEmpty) {
+      return sorted;
+    } else {
+      base = byId.values.where(
+        (p) => places.contains(p) || info.containsKey(p.id),
+      );
+    }
+
+    return base
+        .where((p) => q.isEmpty || p.name.toLowerCase().contains(q))
+        .toList()
       ..sort((a, b) => totalMin(a).compareTo(totalMin(b)));
   }
 

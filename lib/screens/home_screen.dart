@@ -110,6 +110,16 @@ class _HomeScreenState extends State<HomeScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.storefront, size: 18),
+                    label: const Text('Registered'),
+                    tooltip: 'Show every registered business, wherever it is',
+                    selected: s.registeredOnly,
+                    onSelected: (_) => s.toggleRegistered(),
+                  ),
+                ),
                 for (final t in <String?>[null, ...PlacesApi.types])
                   Padding(
                     padding: const EdgeInsets.all(4),
@@ -137,6 +147,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         )
                       : list.isEmpty && query.isNotEmpty
                           ? Center(child: Text('No places match "$_query".'))
+                      : list.isEmpty && s.registeredOnly
+                          ? const Center(
+                              child: Text('Loading registered places...'),
+                            )
                           : list.isEmpty
                           ? Message(
                               'No places found. Try a larger distance.',
